@@ -1,0 +1,62 @@
+; assembly/test_new_instructions.s
+000: 40000113   addi sp, zero, 1024          | addi  sp, zero, 1024
+004: 123452B7   lui t0, 74565                | li    t0, 0x12345678
+008: 67828293   addi t0, t0, 1656            | li    t0, 0x12345678
+00C: 0F02F913   andi s2, t0, 0x0F0           | andi  s2, t0, 0x0F0         # s2 = 0x00000070   (plain mask)
+010: FFF2F993   andi s3, t0, -1              | andi  s3, t0, -1            # s3 = 0x12345678   (imm 0xFFF sign-extends to 0xFFFFFFFF)
+014: FF02FA13   andi s4, t0, -16             | andi  s4, t0, -16           # s4 = 0x12345670   (imm 0xFF0 -> 0xFFFFFFF0: clears low 4 bits)
+018: 7FF2FA93   andi s5, t0, 0x7FF           | andi  s5, t0, 0x7FF         # s5 = 0x00000678   (largest positive imm)
+01C: 80000337   lui t1, 0x80000              | lui   t1, 0x80000           # t1 = 0x80000000
+020: 01F35B13   srli s6, t1, 31              | srli  s6, t1, 31            # s6 = 0x00000001   (logical: zeros shifted in, not sign)
+024: F0F0F3B7   lui t2, 986895               | li    t2, 0xF0F0F0F0
+028: 0F038393   addi t2, t2, 240             | li    t2, 0xF0F0F0F0
+02C: 0043DB93   srli s7, t2, 4               | srli  s7, t2, 4             # s7 = 0x0F0F0F0F
+030: 0003DC13   srli s8, t2, 0               | srli  s8, t2, 0             # s8 = 0xF0F0F0F0   (shift by 0)
+034: 00135C93   srli s9, t1, 1               | srli  s9, t1, 1             # s9 = 0x40000000   (would be 0xC0000000 if arithmetic)
+038: 00100F13   addi t5, zero, 1             | addi  t5, zero, 1
+03C: 00200F93   addi t6, zero, 2             | addi  t6, zero, 2
+040: FFF00E93   addi t4, zero, -1            | addi  t4, zero, -1          # t4 = 0xFFFFFFFF (= 4294967295 unsigned, -1 signed)
+044: 00100613   addi a2, zero, 1             | addi  a2, zero, 1           # 1 <u 2          -> taken
+048: 01FF6463   bltu t5, t6, B1              | bltu  t5, t6, B1
+04C: 00000613   addi a2, zero, 0             | addi  a2, zero, 0
+050: 00100693   addi a3, zero, 1             | B1:     addi  a3, zero, 1           # 2 <u 1          -> not taken
+054: 01EFE463   bltu t6, t5, B2              | bltu  t6, t5, B2
+058: 00000693   addi a3, zero, 0             | addi  a3, zero, 0
+05C: 00100713   addi a4, zero, 1             | B2:     addi  a4, zero, 1           # 2 <u 2 (equal)  -> not taken
+060: 01FFE463   bltu t6, t6, B3              | bltu  t6, t6, B3
+064: 00000713   addi a4, zero, 0             | addi  a4, zero, 0
+068: 00100793   addi a5, zero, 1             | B3:     addi  a5, zero, 1           # 0xFFFFFFFF <u 1 -> NOT taken (signed blt WOULD take it)
+06C: 01EEE463   bltu t4, t5, B4              | bltu  t4, t5, B4
+070: 00000793   addi a5, zero, 0             | addi  a5, zero, 0
+074: 00100813   addi a6, zero, 1             | B4:     addi  a6, zero, 1           # 1 <u 0xFFFFFFFF -> taken
+078: 01DF6463   bltu t5, t4, B5              | bltu  t5, t4, B5
+07C: 00000813   addi a6, zero, 0             | addi  a6, zero, 0
+080: 00100893   addi a7, zero, 1             | B5:     addi  a7, zero, 1           # 0 <u 1 (x0)     -> taken
+084: 01E06463   bltu zero, t5, B6            | bltu  zero, t5, B6
+088: 00000893   addi a7, zero, 0             | addi  a7, zero, 0
+08C: 00000D13   addi s10, zero, 0            | addi  s10, zero, 0          # backward bltu as a loop: count 0..9
+090: 001D0D13   addi s10, s10, 1             | LOOP:   addi  s10, s10, 1
+094: 00A00E13   addi t3, zero, 10            | addi  t3, zero, 10
+098: FFCD6CE3   bltu s10, t3, LOOP           | bltu  s10, t3, LOOP         # s10 = 10 when the loop exits
+09C: FF010D93   addi s11, sp, -16            | addi  s11, sp, -16          # s11 = 1024 - 16 = 1008  (catches the funct7 / SUB trap)
+0A0: 41ED8E33   sub t3, s11, t5              | sub   t3, s11, t5           # t3  = 1007              (R-type SUB still works)
+0A4: FFB12E23   sw s11, -4(sp)               | sw    s11, -4(sp)           # word store / load to RAM
+0A8: FFC12E83   lw t4, -4(sp)                | lw    t4, -4(sp)            # t4  = 1008
+0AC: 00300293   addi t0, zero, 3             | addi  t0, zero, 3
+0B0: 01429513   slli a0, t0, 20              | slli  a0, t0, 20            # a0 = 0x00300000
+0B4: 00131593   slli a1, t1, 1               | slli  a1, t1, 1             # a1 = 0x00000000 (0x80000000 << 1, bit falls off)
+0B8: 0000B3B7   lui t2, 11                   | li    t2, 0x0000ABCD
+0BC: BCD38393   addi t2, t2, -1075           | li    t2, 0x0000ABCD
+0C0: 01F39F93   slli t6, t2, 31              | slli  t6, t2, 31            # t6 = 0x80000000 (bit 0 -> bit 31)
+0C4: 0000006F   jal zero, DONE               | DONE:   j     DONE
+
+; labels
+;   000  _start
+;   050  B1
+;   05C  B2
+;   068  B3
+;   074  B4
+;   080  B5
+;   08C  B6
+;   090  LOOP
+;   0C4  DONE

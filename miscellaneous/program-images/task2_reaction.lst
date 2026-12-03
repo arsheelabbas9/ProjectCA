@@ -1,0 +1,278 @@
+; assembly/task2_reaction.s
+000: 40000113   addi sp, zero, 1024          | addi  sp, zero, 1024        # stack pointer = top of 1 KB RAM
+004: 20000437   lui s0, 0x20000              | lui   s0, 0x20000           # s0 = 0x2000_0000 (memory-mapped I/O base)
+008: 00002023   sw zero, BEST_U(zero)        | sw    zero, BEST_U(zero)    # no record yet
+00C: 00002423   sw zero, LAST_LED(zero)      | sw    zero, LAST_LED(zero)
+010: 00002823   sw zero, BEST_LED(zero)      | sw    zero, BEST_LED(zero)
+014: 00002C23   sw zero, LAST_US(zero)       | sw    zero, LAST_US(zero)
+018: 000AD2B7   lui t0, 173                  | li    t0, SEG_PRES
+01C: 9C528293   addi t0, t0, -1595           | li    t0, SEG_PRES
+020: 00502623   sw t0, LAST_SEG(zero)        | sw    t0, LAST_SEG(zero)    # idle shows "PrES" until there is a result
+024: 00502A23   sw t0, BEST_SEG(zero)        | sw    t0, BEST_SEG(zero)
+028: 0000B2B7   lui t0, 11                   | li    t0, LFSR_SEED
+02C: CE128293   addi t0, t0, -799            | li    t0, LFSR_SEED
+030: 00502223   sw t0, SEED(zero)            | sw    t0, SEED(zero)        # LFSR must start non-zero
+034: 00C000EF   jal ra, idle                 | jal   ra, idle              # wait for the player to start a round
+038: 054000EF   jal ra, play_round           | jal   ra, play_round        # one complete round
+03C: FF9FF06F   jal zero, MAIN               | j     MAIN
+040: FF010113   addi sp, sp, -16             | addi  sp, sp, -16
+044: 00112623   sw ra, 12(sp)                | sw    ra, 12(sp)
+048: 00442283   lw t0, 4(s0)                 | lw    t0, 4(s0)             # read switches
+04C: 0012F293   andi t0, t0, 1               | andi  t0, t0, 1             # keep SW0                            [andi]
+050: 00802303   lw t1, LAST_LED(zero)        | lw    t1, LAST_LED(zero)
+054: 00C02383   lw t2, LAST_SEG(zero)        | lw    t2, LAST_SEG(zero)
+058: 00028663   beq t0, zero, I_SHOW         | beqz  t0, I_SHOW
+05C: 01002303   lw t1, BEST_LED(zero)        | lw    t1, BEST_LED(zero)    # SW0 = 1: best time
+060: 01402383   lw t2, BEST_SEG(zero)        | lw    t2, BEST_SEG(zero)
+064: 00642023   sw t1, 0(s0)                 | sw    t1, 0(s0)             # LEDs
+068: 00742623   sw t2, 12(s0)                | sw    t2, 12(s0)            # 7-segment display
+06C: 124000EF   jal ra, lfsr_next            | jal   ra, lfsr_next         # stir the random generator
+070: 00842283   lw t0, 8(s0)                 | lw    t0, 8(s0)             # BTNC pressed?
+074: FC028AE3   beq t0, zero, I_POLL         | beqz  t0, I_POLL
+078: 00842283   lw t0, 8(s0)                 | lw    t0, 8(s0)             # wait for release (round starts on release)
+07C: FE029EE3   bne t0, zero, I_REL          | bnez  t0, I_REL
+080: 00C12083   lw ra, 12(sp)                | lw    ra, 12(sp)
+084: 01010113   addi sp, sp, 16              | addi  sp, sp, 16
+088: 00008067   jalr zero, 0(ra)             | ret
+08C: FF010113   addi sp, sp, -16             | addi  sp, sp, -16
+090: 00112623   sw ra, 12(sp)                | sw    ra, 12(sp)
+094: 00912423   sw s1, 8(sp)                 | sw    s1, 8(sp)
+098: 01212223   sw s2, 4(sp)                 | sw    s2, 4(sp)
+09C: 01312023   sw s3, 0(sp)                 | sw    s3, 0(sp)
+0A0: 00042023   sw zero, 0(s0)               | sw    zero, 0(s0)           # LEDs off
+0A4: 0008C2B7   lui t0, 140                  | li    t0, SEG_DASH
+0A8: 63128293   addi t0, t0, 1585            | li    t0, SEG_DASH
+0AC: 00542623   sw t0, 12(s0)                | sw    t0, 12(s0)            # display "----": get ready
+0B0: 0E0000EF   jal ra, lfsr_next            | jal   ra, lfsr_next         # a0 = random 16-bit value
+0B4: 7FF57513   andi a0, a0, RAND_MASK       | andi  a0, a0, RAND_MASK     # 0 .. 2047                            [andi]
+0B8: 3E850513   addi a0, a0, MIN_WAIT_MS     | addi  a0, a0, MIN_WAIT_MS   # 1000 .. 3047 ms
+0BC: 0F8000EF   jal ra, wait_ms_watch        | jal   ra, wait_ms_watch     # a0 = 1 if BTNC pressed during the wait
+0C0: 04051263   bne a0, zero, PR_FALSE       | bnez  a0, PR_FALSE
+0C4: 0CC000EF   jal ra, lfsr_next            | jal   ra, lfsr_next         # pick a random LED
+0C8: 00F57293   andi t0, a0, 15              | andi  t0, a0, 15            # index 0 .. 15                        [andi]
+0CC: 00100313   addi t1, zero, 1             | addi  t1, zero, 1
+0D0: 00531333   sll t1, t1, t0               | sll   t1, t1, t0            # one-hot: 1 << index
+0D4: 00642023   sw t1, 0(s0)                 | sw    t1, 0(s0)             # GO!
+0D8: 110000EF   jal ra, measure              | jal   ra, measure           # a0 = 0.1 ms units, a1 = extra 4 us ticks
+0DC: 00050493   addi s1, a0, 0               | addi  s1, a0, 0
+0E0: 00058913   addi s2, a1, 0               | addi  s2, a1, 0
+0E4: 000052B7   lui t0, 5                    | li    t0, TIMEOUT_U
+0E8: E2028293   addi t0, t0, -480            | li    t0, TIMEOUT_U
+0EC: 0254E663   bltu s1, t0, PR_TIME         | bltu  s1, t0, PR_TIME       # pressed before the timeout?          [bltu]
+0F0: 0000F937   lui s2, 15                   | li    s2, PAT_SLOW          # too slow
+0F4: 00F90913   addi s2, s2, 15              | li    s2, PAT_SLOW          # too slow
+0F8: 000A39B7   lui s3, 163                  | li    s3, SEG_LATE
+0FC: A6E98993   addi s3, s3, -1426           | li    s3, SEG_LATE
+100: 0680006F   jal zero, PR_SHOW            | j     PR_SHOW
+104: 0000B937   lui s2, 11                   | li    s2, PAT_FALSE         # false start
+108: AAA90913   addi s2, s2, -1366           | li    s2, PAT_FALSE         # false start
+10C: 000759B7   lui s3, 117                  | li    s3, SEG_ERR
+110: A5098993   addi s3, s3, -1456           | li    s3, SEG_ERR
+114: 0540006F   jal zero, PR_SHOW            | j     PR_SHOW
+118: 00649293   slli t0, s1, 6               | slli  t0, s1, 6             #                                      [slli]
+11C: 00549313   slli t1, s1, 5               | slli  t1, s1, 5
+120: 006282B3   add t0, t0, t1               | add   t0, t0, t1
+124: 00249313   slli t1, s1, 2               | slli  t1, s1, 2
+128: 006282B3   add t0, t0, t1               | add   t0, t0, t1
+12C: 00291313   slli t1, s2, 2               | slli  t1, s2, 2
+130: 006282B3   add t0, t0, t1               | add   t0, t0, t1
+134: 00502C23   sw t0, LAST_US(zero)         | sw    t0, LAST_US(zero)     # full precision kept in RAM
+138: 00048513   addi a0, s1, 0               | addi  a0, s1, 0
+13C: 10C000EF   jal ra, format_result        | jal   ra, format_result     # a0 = display code, a1 = LED value (ms)
+140: 00050993   addi s3, a0, 0               | addi  s3, a0, 0
+144: 00058913   addi s2, a1, 0               | addi  s2, a1, 0
+148: 00048513   addi a0, s1, 0               | addi  a0, s1, 0
+14C: 0DC000EF   jal ra, update_best          | jal   ra, update_best       # a0 = 1 if this is a new record
+150: 00050C63   beq a0, zero, PR_SHOW        | beqz  a0, PR_SHOW
+154: 01202823   sw s2, BEST_LED(zero)        | sw    s2, BEST_LED(zero)
+158: 01302A23   sw s3, BEST_SEG(zero)        | sw    s3, BEST_SEG(zero)
+15C: 00090513   addi a0, s2, 0               | addi  a0, s2, 0
+160: 00098593   addi a1, s3, 0               | addi  a1, s3, 0
+164: 1F0000EF   jal ra, celebrate            | jal   ra, celebrate         # flash LEDs + display
+168: 01242023   sw s2, 0(s0)                 | sw    s2, 0(s0)             # LEDs = result
+16C: 01342623   sw s3, 12(s0)                | sw    s3, 12(s0)            # display = result
+170: 01202423   sw s2, LAST_LED(zero)        | sw    s2, LAST_LED(zero)    # remembered for idle
+174: 01302623   sw s3, LAST_SEG(zero)        | sw    s3, LAST_SEG(zero)
+178: 00012983   lw s3, 0(sp)                 | lw    s3, 0(sp)
+17C: 00412903   lw s2, 4(sp)                 | lw    s2, 4(sp)
+180: 00812483   lw s1, 8(sp)                 | lw    s1, 8(sp)
+184: 00C12083   lw ra, 12(sp)                | lw    ra, 12(sp)
+188: 01010113   addi sp, sp, 16              | addi  sp, sp, 16
+18C: 00008067   jalr zero, 0(ra)             | ret
+190: 00402503   lw a0, SEED(zero)            | lw    a0, SEED(zero)
+194: 00157293   andi t0, a0, 1               | andi  t0, a0, 1             # output bit                           [andi]
+198: 00155513   srli a0, a0, 1               | srli  a0, a0, 1             # shift right, 0 shifted in            [srli]
+19C: 00028863   beq t0, zero, LF_STORE       | beqz  t0, LF_STORE
+1A0: 0000B337   lui t1, 11                   | li    t1, LFSR_POLY
+1A4: 40030313   addi t1, t1, 1024            | li    t1, LFSR_POLY
+1A8: 00654533   xor a0, a0, t1               | xor   a0, a0, t1            # apply feedback taps
+1AC: 00A02223   sw a0, SEED(zero)            | sw    a0, SEED(zero)
+1B0: 00008067   jalr zero, 0(ra)             | ret
+1B4: 00050393   addi t2, a0, 0               | addi  t2, a0, 0             # t2 = milliseconds left
+1B8: 0F900293   addi t0, zero, MS_LOOPS      | addi  t0, zero, MS_LOOPS    # 1 cycle
+1BC: 00000013   addi zero, zero, 0           | nop                         # 1 cycle (pads each ms to exactly 1000 cycles)
+1C0: 00842303   lw t1, 8(s0)                 | lw    t1, 8(s0)             # poll BTNC every 4 us
+1C4: 00031E63   bne t1, zero, W_EARLY        | bnez  t1, W_EARLY
+1C8: FFF28293   addi t0, t0, -1              | addi  t0, t0, -1
+1CC: FE029AE3   bne t0, zero, W_LOOP         | bnez  t0, W_LOOP            # 4 x 249 = 996 cycles
+1D0: FFF38393   addi t2, t2, -1              | addi  t2, t2, -1
+1D4: FE0392E3   bne t2, zero, W_MS           | bnez  t2, W_MS              # 2 cycles -> 1000 cycles per ms
+1D8: 00000513   addi a0, zero, 0             | addi  a0, zero, 0
+1DC: 00008067   jalr zero, 0(ra)             | ret
+1E0: 00100513   addi a0, zero, 1             | addi  a0, zero, 1
+1E4: 00008067   jalr zero, 0(ra)             | ret
+1E8: 00000513   addi a0, zero, 0             | addi  a0, zero, 0
+1EC: 000053B7   lui t2, 5                    | li    t2, TIMEOUT_U
+1F0: E2038393   addi t2, t2, -480            | li    t2, TIMEOUT_U
+1F4: 01800293   addi t0, zero, U_LOOPS       | addi  t0, zero, U_LOOPS     # 1 cycle
+1F8: 00000013   addi zero, zero, 0           | nop                         # 1 cycle
+1FC: 00842303   lw t1, 8(s0)                 | lw    t1, 8(s0)             # poll BTNC every 4 us
+200: 00031E63   bne t1, zero, M_DONE         | bnez  t1, M_DONE
+204: FFF28293   addi t0, t0, -1              | addi  t0, t0, -1
+208: FE029AE3   bne t0, zero, M_LOOP         | bnez  t0, M_LOOP            # 4 x 24 = 96 cycles
+20C: 00150513   addi a0, a0, 1               | addi  a0, a0, 1             # one more 0.1 ms
+210: FE7562E3   bltu a0, t2, M_UNIT          | bltu  a0, t2, M_UNIT        # 2 cycles -> 100 cycles per unit      [bltu]
+214: 00000593   addi a1, zero, 0             | addi  a1, zero, 0
+218: 00008067   jalr zero, 0(ra)             | ret
+21C: 01800313   addi t1, zero, U_LOOPS       | addi  t1, zero, U_LOOPS
+220: 405305B3   sub a1, t1, t0               | sub   a1, t1, t0            # iterations finished in this unit
+224: 00008067   jalr zero, 0(ra)             | ret
+228: 00002283   lw t0, BEST_U(zero)          | lw    t0, BEST_U(zero)
+22C: 00028863   beq t0, zero, UB_NEW         | beqz  t0, UB_NEW            # no record yet
+230: 00556663   bltu a0, t0, UB_NEW          | bltu  a0, t0, UB_NEW        # faster than the record?              [bltu]
+234: 00000513   addi a0, zero, 0             | addi  a0, zero, 0
+238: 00008067   jalr zero, 0(ra)             | ret
+23C: 00A02023   sw a0, BEST_U(zero)          | sw    a0, BEST_U(zero)
+240: 00100513   addi a0, zero, 1             | addi  a0, zero, 1
+244: 00008067   jalr zero, 0(ra)             | ret
+248: FF010113   addi sp, sp, -16             | addi  sp, sp, -16
+24C: 00112623   sw ra, 12(sp)                | sw    ra, 12(sp)
+250: 00912423   sw s1, 8(sp)                 | sw    s1, 8(sp)
+254: 01212223   sw s2, 4(sp)                 | sw    s2, 4(sp)
+258: 00050493   addi s1, a0, 0               | addi  s1, a0, 0
+25C: 0D4000EF   jal ra, div10                | jal   ra, div10             # a0 = whole ms
+260: 00050913   addi s2, a0, 0               | addi  s2, a0, 0
+264: 000022B7   lui t0, 2                    | li    t0, FINE_LIMIT
+268: 71028293   addi t0, t0, 1808            | li    t0, FINE_LIMIT
+26C: 0054EA63   bltu s1, t0, FR_FINE         | bltu  s1, t0, FR_FINE       # below 1000.0 ms?                     [bltu]
+270: 00090513   addi a0, s2, 0               | addi  a0, s2, 0             # "dddd" : whole ms, no decimal point
+274: 00000593   addi a1, zero, 0             | addi  a1, zero, 0
+278: 00100613   addi a2, zero, 1             | addi  a2, zero, 1
+27C: 0100006F   jal zero, FR_SEG             | j     FR_SEG
+280: 00048513   addi a0, s1, 0               | addi  a0, s1, 0             # "ddd.d": 0.1 ms units, point on digit 1
+284: 00200593   addi a1, zero, 2             | addi  a1, zero, 2
+288: 00200613   addi a2, zero, 2             | addi  a2, zero, 2           # always show "0.x"
+28C: 01C000EF   jal ra, to_seg               | jal   ra, to_seg
+290: 00090593   addi a1, s2, 0               | addi  a1, s2, 0             # LED value = whole ms
+294: 00412903   lw s2, 4(sp)                 | lw    s2, 4(sp)
+298: 00812483   lw s1, 8(sp)                 | lw    s1, 8(sp)
+29C: 00C12083   lw ra, 12(sp)                | lw    ra, 12(sp)
+2A0: 01010113   addi sp, sp, 16              | addi  sp, sp, 16
+2A4: 00008067   jalr zero, 0(ra)             | ret
+2A8: FE010113   addi sp, sp, -32             | addi  sp, sp, -32
+2AC: 00112E23   sw ra, 28(sp)                | sw    ra, 28(sp)
+2B0: 00912C23   sw s1, 24(sp)                | sw    s1, 24(sp)
+2B4: 01212A23   sw s2, 20(sp)                | sw    s2, 20(sp)
+2B8: 01312823   sw s3, 16(sp)                | sw    s3, 16(sp)
+2BC: 01412623   sw s4, 12(sp)                | sw    s4, 12(sp)
+2C0: 01512423   sw s5, 8(sp)                 | sw    s5, 8(sp)
+2C4: 00050493   addi s1, a0, 0               | addi  s1, a0, 0
+2C8: 01459913   slli s2, a1, 20              | slli  s2, a1, 20            # decimal points go to bits [23:20]    [slli]
+2CC: 00000993   addi s3, zero, 0             | addi  s3, zero, 0
+2D0: 00000A13   addi s4, zero, 0             | addi  s4, zero, 0
+2D4: 00060A93   addi s5, a2, 0               | addi  s5, a2, 0
+2D8: 00049863   bne s1, zero, TS_DIGIT       | bnez  s1, TS_DIGIT          # digits left -> real digit
+2DC: 015A6663   bltu s4, s5, TS_DIGIT        | bltu  s4, s5, TS_DIGIT      # must show this digit ("0")           [bltu]
+2E0: 01000593   addi a1, zero, BLANK         | addi  a1, zero, BLANK       # leading zero -> blank
+2E4: 0100006F   jal zero, TS_PUT             | j     TS_PUT
+2E8: 00048513   addi a0, s1, 0               | addi  a0, s1, 0
+2EC: 044000EF   jal ra, div10                | jal   ra, div10             # a0 = n / 10, a1 = n % 10 (this digit)
+2F0: 00050493   addi s1, a0, 0               | addi  s1, a0, 0
+2F4: 013592B3   sll t0, a1, s3               | sll   t0, a1, s3            # code << (5 * index)
+2F8: 00596933   or s2, s2, t0                | or    s2, s2, t0
+2FC: 00598993   addi s3, s3, 5               | addi  s3, s3, 5
+300: 001A0A13   addi s4, s4, 1               | addi  s4, s4, 1
+304: 00400293   addi t0, zero, 4             | addi  t0, zero, 4
+308: FC5A68E3   bltu s4, t0, TS_LOOP         | bltu  s4, t0, TS_LOOP       # 4 digits                             [bltu]
+30C: 00090513   addi a0, s2, 0               | addi  a0, s2, 0
+310: 00812A83   lw s5, 8(sp)                 | lw    s5, 8(sp)
+314: 00C12A03   lw s4, 12(sp)                | lw    s4, 12(sp)
+318: 01012983   lw s3, 16(sp)                | lw    s3, 16(sp)
+31C: 01412903   lw s2, 20(sp)                | lw    s2, 20(sp)
+320: 01812483   lw s1, 24(sp)                | lw    s1, 24(sp)
+324: 01C12083   lw ra, 28(sp)                | lw    ra, 28(sp)
+328: 02010113   addi sp, sp, 32              | addi  sp, sp, 32
+32C: 00008067   jalr zero, 0(ra)             | ret
+330: 00000293   addi t0, zero, 0             | addi  t0, zero, 0           # quotient
+334: 00A00313   addi t1, zero, 10            | addi  t1, zero, 10
+338: 00656863   bltu a0, t1, D_DONE          | bltu  a0, t1, D_DONE        # remainder < 10 -> done               [bltu]
+33C: FF650513   addi a0, a0, -10             | addi  a0, a0, -10
+340: 00128293   addi t0, t0, 1               | addi  t0, t0, 1
+344: FF5FF06F   jal zero, D_LOOP             | j     D_LOOP
+348: 00050593   addi a1, a0, 0               | addi  a1, a0, 0
+34C: 00028513   addi a0, t0, 0               | addi  a0, t0, 0
+350: 00008067   jalr zero, 0(ra)             | ret
+354: FF010113   addi sp, sp, -16             | addi  sp, sp, -16
+358: 00112623   sw ra, 12(sp)                | sw    ra, 12(sp)
+35C: 00912423   sw s1, 8(sp)                 | sw    s1, 8(sp)
+360: 01212223   sw s2, 4(sp)                 | sw    s2, 4(sp)
+364: 01312023   sw s3, 0(sp)                 | sw    s3, 0(sp)
+368: 00050493   addi s1, a0, 0               | addi  s1, a0, 0
+36C: 00058913   addi s2, a1, 0               | addi  s2, a1, 0
+370: 00300993   addi s3, zero, 3             | addi  s3, zero, 3
+374: 000102B7   lui t0, 16                   | li    t0, 0xFFFF
+378: FFF28293   addi t0, t0, -1              | li    t0, 0xFFFF
+37C: 00542023   sw t0, 0(s0)                 | sw    t0, 0(s0)             # all LEDs on
+380: 000842B7   lui t0, 132                  | li    t0, SEG_BLANKS
+384: 21028293   addi t0, t0, 528             | li    t0, SEG_BLANKS
+388: 00542623   sw t0, 12(s0)                | sw    t0, 12(s0)            # display off
+38C: 09600513   addi a0, zero, FLASH_MS      | addi  a0, zero, FLASH_MS
+390: E25FF0EF   jal ra, wait_ms_watch        | jal   ra, wait_ms_watch
+394: 00942023   sw s1, 0(s0)                 | sw    s1, 0(s0)             # show the time
+398: 01242623   sw s2, 12(s0)                | sw    s2, 12(s0)
+39C: 09600513   addi a0, zero, FLASH_MS      | addi  a0, zero, FLASH_MS
+3A0: E15FF0EF   jal ra, wait_ms_watch        | jal   ra, wait_ms_watch
+3A4: FFF98993   addi s3, s3, -1              | addi  s3, s3, -1
+3A8: FC0996E3   bne s3, zero, C_LOOP         | bnez  s3, C_LOOP
+3AC: 00012983   lw s3, 0(sp)                 | lw    s3, 0(sp)
+3B0: 00412903   lw s2, 4(sp)                 | lw    s2, 4(sp)
+3B4: 00812483   lw s1, 8(sp)                 | lw    s1, 8(sp)
+3B8: 00C12083   lw ra, 12(sp)                | lw    ra, 12(sp)
+3BC: 01010113   addi sp, sp, 16              | addi  sp, sp, 16
+3C0: 00008067   jalr zero, 0(ra)             | ret
+
+; labels
+;   000  _start
+;   034  MAIN
+;   040  idle
+;   048  I_POLL
+;   064  I_SHOW
+;   078  I_REL
+;   08C  play_round
+;   104  PR_FALSE
+;   118  PR_TIME
+;   168  PR_SHOW
+;   190  lfsr_next
+;   1AC  LF_STORE
+;   1B4  wait_ms_watch
+;   1B8  W_MS
+;   1C0  W_LOOP
+;   1E0  W_EARLY
+;   1E8  measure
+;   1F4  M_UNIT
+;   1FC  M_LOOP
+;   21C  M_DONE
+;   228  update_best
+;   23C  UB_NEW
+;   248  format_result
+;   280  FR_FINE
+;   28C  FR_SEG
+;   2A8  to_seg
+;   2D8  TS_LOOP
+;   2E8  TS_DIGIT
+;   2F4  TS_PUT
+;   330  div10
+;   338  D_LOOP
+;   348  D_DONE
+;   354  celebrate
+;   374  C_LOOP

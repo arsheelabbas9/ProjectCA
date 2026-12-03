@@ -1,0 +1,48 @@
+; assembly/task1_fsm.s
+000: 40000113   addi sp, zero, 1024          | addi  sp, zero, 1024        # sp = 0x400 (stack grows downward)
+004: 20000437   lui s0, 0x20000              | lui   s0, 0x20000           # s0 = 0x2000_0000 (I/O base)
+008: 00042023   sw zero, 0(s0)               | sw    zero, 0(s0)           # LEDs = 0, counter cleared
+00C: 00842283   lw t0, 8(s0)                 | lw    t0, 8(s0)             # read reset button
+010: FE029CE3   bne t0, zero, WAIT_STATE     | bne   t0, zero, WAIT_STATE  # reset pressed -> clear LEDs, stay in INPUT_WAIT
+014: 00442503   lw a0, 4(s0)                 | lw    a0, 4(s0)             # read switches
+018: FE050AE3   beq a0, zero, WAIT_LOOP      | beq   a0, zero, WAIT_LOOP   # switches == 0 -> keep waiting
+01C: 00A42023   sw a0, 0(s0)                 | sw    a0, 0(s0)             # capture value and show it on the LEDs
+020: 008000EF   jal ra, COUNTDOWN            | jal   ra, COUNTDOWN         # STATE 1 : COUNTDOWN(a0)
+024: FE5FF06F   jal zero, WAIT_STATE         | jal   zero, WAIT_STATE      # finished or aborted by reset -> INPUT_WAIT
+028: FF010113   addi sp, sp, -16             | addi  sp, sp, -16           # push frame
+02C: 00112623   sw ra, 12(sp)                | sw    ra, 12(sp)            # save return address (needed: we call DELAY)
+030: 00912423   sw s1, 8(sp)                 | sw    s1, 8(sp)             # save callee-saved register
+034: 00050493   addi s1, a0, 0               | addi  s1, a0, 0             # s1 = counter
+038: 00942023   sw s1, 0(s0)                 | sw    s1, 0(s0)             # LEDs = current counter value
+03C: 00048A63   beq s1, zero, CD_DONE        | beq   s1, zero, CD_DONE     # counter reached zero -> done
+040: 024000EF   jal ra, DELAY                | jal   ra, DELAY             # wait 1 s (returns a0 = 1 if reset pressed)
+044: 00051863   bne a0, zero, CD_EXIT        | bne   a0, zero, CD_EXIT     # reset detected -> leave immediately (a0 = 1)
+048: FFF48493   addi s1, s1, -1              | addi  s1, s1, -1            # counter--
+04C: FEDFF06F   jal zero, CD_LOOP            | jal   zero, CD_LOOP
+050: 00000513   addi a0, zero, 0             | addi  a0, zero, 0           # return 0 : normal completion
+054: 00812483   lw s1, 8(sp)                 | lw    s1, 8(sp)             # restore s1
+058: 00C12083   lw ra, 12(sp)                | lw    ra, 12(sp)            # restore return address
+05C: 01010113   addi sp, sp, 16              | addi  sp, sp, 16            # pop frame
+060: 00008067   jalr zero, 0(ra)             | jalr  zero, 0(ra)           # return
+064: 0003D2B7   lui t0, 61                   | li    t0, DELAY_ITERS       # lui+addi: t0 = 250,000 iterations
+068: 09028293   addi t0, t0, 144             | li    t0, DELAY_ITERS       # lui+addi: t0 = 250,000 iterations
+06C: 00842303   lw t1, 8(s0)                 | lw    t1, 8(s0)             # poll reset button every iteration
+070: 00031A63   bne t1, zero, DLY_RST        | bne   t1, zero, DLY_RST
+074: FFF28293   addi t0, t0, -1              | addi  t0, t0, -1
+078: FE029AE3   bne t0, zero, DLY_LOOP       | bne   t0, zero, DLY_LOOP
+07C: 00000513   addi a0, zero, 0             | addi  a0, zero, 0
+080: 00008067   jalr zero, 0(ra)             | jalr  zero, 0(ra)
+084: 00100513   addi a0, zero, 1             | addi  a0, zero, 1
+088: 00008067   jalr zero, 0(ra)             | jalr  zero, 0(ra)
+
+; labels
+;   000  _start
+;   008  WAIT_STATE
+;   00C  WAIT_LOOP
+;   028  COUNTDOWN
+;   038  CD_LOOP
+;   050  CD_DONE
+;   054  CD_EXIT
+;   064  DELAY
+;   06C  DLY_LOOP
+;   084  DLY_RST
