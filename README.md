@@ -1,6 +1,6 @@
 # EE/CE 321L/330L Course Project: Assembly Programs on a Single-Cycle RISC-V Processor
 
-**Group:** Hatim Shabbir, Arsheel Abbas
+**Group:** Hatim Shabbir hs11045, Arsheel Abbas aa11163
 **Board:** Digilent Basys 3  · **Processor clock:** 1 MHz · **ISA:** RV32I subset
 
 The Lab 11 single-cycle processor, extended with three new instructions (`andi`, `srli`, `bltu`), plus `slli` and a memory-mapped **7-segment display** as bonus work, runs:
